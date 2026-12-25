@@ -99,6 +99,7 @@ const SUPABASE_URL = "https://ibnyghzbqsqutjcvdtmh.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_uiAXReEVDasZ4FMQ5NvprA_DGR5duMI";
 const supabaseClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 let cloudUser = null;
+let cloudIsPublished = false;
 let cloudSaveTimer = null;
 let cloudLoading = false;
 
@@ -118,6 +119,22 @@ function addCloudAuthUI(){
   button.textContent = "Sign in";
   button.addEventListener("click", () => cloudUser ? cloudSignOut() : openCloudLogin());
   actions.insertBefore(button, actions.firstChild);
+  const publishButton=document.createElement("button");
+  publishButton.id="publishCardBtn";
+  publishButton.className="button button-primary";
+  publishButton.type="button";
+  publishButton.textContent="Publish card";
+  publishButton.hidden=true;
+  publishButton.addEventListener("click",async()=>{
+    if(!cloudUser){openCloudLogin();return;}
+    const next=!cloudIsPublished;
+    if(next&&!confirm("Publish this profile so anyone with its public link can view it?"))return;
+    cloudIsPublished=next;
+    await saveOwnerCloudData();
+    updateCloudAuthUI();
+    toast(cloudIsPublished?"Card published":"Card unpublished");
+  });
+  actions.insertBefore(publishButton,button);
 
   const dialog = document.createElement("dialog");
   dialog.id = "cloudLoginDialog";
@@ -156,10 +173,13 @@ async function cloudSignOut(){
 function updateCloudAuthUI(){
   const button=$("cloudAuthBtn");
   if(button)button.textContent=cloudUser?"Sign out":"Sign in";
+  const publishButton=$("publishCardBtn");
+  if(publishButton){publishButton.hidden=!cloudUser;publishButton.textContent=cloudIsPublished?"Unpublish card":"Publish card";publishButton.className=cloudIsPublished?"button button-outline":"button button-primary";}
   setCloudStatus(cloudUser?"Cloud connected":"Sign in to enable cloud save",cloudUser?"connected":"local");
 }
 function mapProfileToState(profile, links, appearance){
   if(profile){
+    cloudIsPublished=profile.is_published===true;
     state.name=profile.display_name??state.name;
     state.bio=profile.bio??state.bio;
     state.location=profile.location??"";
@@ -216,7 +236,7 @@ async function saveOwnerCloudData(){
     bio:state.bio||"",
     location:state.location||"",
     website:state.website||"",
-    is_published:true
+    is_published:cloudIsPublished
   };
   const profileResult=await supabaseClient.from("profiles").upsert(profile,{onConflict:"id"});
   if(profileResult.error){setCloudStatus("Cloud save failed");toast("Profile save failed: "+profileResult.error.message);return;}
