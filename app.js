@@ -203,7 +203,7 @@ function mapProfileToState(profile, links, appearance){
   if(appearance){
     state.background=appearance.background_color||state.background;
     state.accent=appearance.accent_color||state.accent;
-    state.layout=appearance.card_layout||state.layout;
+    state.layout=appearance.layout||state.layout;
     state.buttonStyle=appearance.button_style||state.buttonStyle;
     state.showLocation=appearance.show_location??state.showLocation;
     state.showWebsite=appearance.show_website??state.showWebsite;
