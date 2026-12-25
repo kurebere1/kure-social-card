@@ -36,3 +36,10 @@ html.public-mode .public-loading-overlay{position:fixed;inset:0;z-index:9999;dis
 @keyframes public-loader-spin{to{transform:rotate(360deg)}}
 @keyframes public-loader-progress{0%{transform:translateX(-110%)}100%{transform:translateX(290%)}}
 @media(prefers-reduced-motion:reduce){.public-loader-spinner,.public-loader-track span{animation:none}}
+
+/* Explicit save workflow */
+.heading-actions{display:flex;align-items:center;gap:14px;flex-shrink:0}
+.save-changes-btn{min-width:118px}
+.save-changes-btn:disabled{opacity:.42;cursor:not-allowed;transform:none;filter:none}
+.save-changes-btn.is-pending{box-shadow:0 0 0 1px #ff7a1466}
+@media(max-width:650px){.heading-actions{gap:8px;flex-direction:column-reverse;align-items:flex-end}.save-changes-btn{min-width:110px}.page-heading{gap:12px}}
