@@ -10,8 +10,17 @@ const defaults = {
 let state = load();
 let activePanel = "profile";
 const $ = id => document.getElementById(id);
-function load(){try{return {...structuredClone(defaults),...JSON.parse(localStorage.getItem("kureSocialCard")||"{}")}}catch(e){return structuredClone(defaults)}}
-function save(){localStorage.setItem("kureSocialCard",JSON.stringify(state));$("saveStatus").innerHTML="<i></i> Saved locally";renderPreview()}
+function load(){return structuredClone(defaults)}
+function save(){
+  renderPreview();
+  if(cloudUser&&!cloudLoading){
+    clearTimeout(cloudSaveTimer);
+    setCloudStatus("Changes pending…");
+    cloudSaveTimer=setTimeout(()=>saveOwnerCloudData(),900);
+  }else if(!cloudUser){
+    setCloudStatus("Sign in to load and save your cloud profile","local");
+  }
+}
 function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2200)}
 function safeUrl(url){try{const u=new URL(url);return ["http:","https:"].includes(u.protocol)?u.href:""}catch(e){return ""}}
 function initials(name){return (name||"K").trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase()}
@@ -85,12 +94,12 @@ document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=
 ["backgroundInput","accentInput"].forEach(id=>$(id).addEventListener("input",e=>{const key=id==="backgroundInput"?"background":"accent";state[key]=e.target.value;$(key+"Value").textContent=e.target.value.toUpperCase();save()}));
 $("layoutInput").addEventListener("change",e=>{state.layout=e.target.value;save()});$("buttonStyleInput").addEventListener("change",e=>{state.buttonStyle=e.target.value;save()});
 $("showLocationInput").addEventListener("change",e=>{state.showLocation=e.target.checked;save()});$("showWebsiteInput").addEventListener("change",e=>{state.showWebsite=e.target.checked;save()});
-$("avatarInput").addEventListener("change",e=>{const file=e.target.files[0];if(!file)return;if(file.size>1200000){toast("Please choose an image under 1.2 MB.");return}if(!file.type.startsWith("image/")){toast("Please choose a valid image file.");return}const reader=new FileReader();reader.onload=()=>{state.avatar=reader.result;save();toast(cloudUser?"Image selected; uploading to cloud…":"Image preview saved locally. Sign in to publish it.")};reader.readAsDataURL(file)});
+$("avatarInput").addEventListener("change",e=>{const file=e.target.files[0];if(!file)return;if(file.size>1200000){toast("Please choose an image under 1.2 MB.");return}if(!file.type.startsWith("image/")){toast("Please choose a valid image file.");return}const reader=new FileReader();reader.onload=()=>{state.avatar=reader.result;save();toast(cloudUser?"Image selected; uploading to cloud…":"Sign in before uploading your profile image.")};reader.readAsDataURL(file)});
 $("addLinkBtn").addEventListener("click",()=>{const platform=$("newPlatform").value;state.links.push({id:Date.now(),platform,url:"",enabled:true});save();renderLinks();toast(platform+" added")});
 $("copyBtn").addEventListener("click",async()=>{const url=location.href.split("?")[0]+"?card=public";try{await navigator.clipboard.writeText(url);toast("Preview link copied. Publish the site to share it publicly.")}catch(e){toast("Copy is unavailable in this browser.")}});
 $("viewPublicBtn").addEventListener("click",()=>{const url=location.href.split("?")[0]+"?card=public";window.open(url,"_blank")});
 $("qrBtn").addEventListener("click",()=>$("qrDialog").showModal());$("closeQrBtn").addEventListener("click",()=>$("qrDialog").close());
-$("resetBtn").addEventListener("click",()=>{if(confirm("Reset all local edits and restore the demo profile?")){state=structuredClone(defaults);save();syncInputs();toast("Demo profile restored")}});
+$("resetBtn").addEventListener("click",()=>{if(confirm("Reset your profile fields to defaults and save the changes to your cloud profile?")){state=structuredClone(defaults);save();syncInputs();toast("Profile reset")}});
 function publicMode(){if(new URLSearchParams(location.search).get("card")!=="public")return;document.querySelector(".sidebar").style.display="none";document.querySelector(".editor").style.display="none";document.querySelector(".preview-column").style.cssText="display:block;border:0;max-width:520px;margin:30px auto;background:transparent";document.querySelector(".preview-heading").style.display="none";document.querySelector(".device-frame").style.cssText="max-width:420px;border:0;padding:0;background:transparent;box-shadow:none";document.querySelector(".public-card").style.minHeight="80vh";document.querySelector(".preview-actions").style.display="none";document.querySelector(".preview-caption").style.display="none";document.querySelector(".topbar").style.display="none";document.querySelector(".footer").style.display="none";document.body.style.background=state.background}
 syncInputs();publicMode();
 
@@ -173,7 +182,10 @@ async function cloudSignOut(){
   if(error){toast("Could not sign out: "+error.message);return;}
   cloudUser=null;
   $("cloudAuthBtn").textContent="Sign in";
-  setCloudStatus("Saved locally");
+  state=structuredClone(defaults);
+  cloudIsPublished=false;
+  syncInputs();
+  setCloudStatus("Signed out — sign in to load your profile");
   toast("Signed out");
 }
 function updateCloudAuthUI(){
@@ -227,7 +239,6 @@ async function loadOwnerCloudData(){
     return;
   }
   mapProfileToState(profileRes.data,linksRes.data,appearanceRes.data);
-  localStorage.setItem("kureSocialCard",JSON.stringify(state));
   syncInputs();
   setCloudStatus("Cloud connected","connected");
 }
@@ -241,7 +252,6 @@ async function uploadAvatarIfNeeded(userId){
   if(error)throw new Error("Avatar upload failed: "+error.message+" (check the public 'avatars' storage bucket and its policies).");
   const {data}=supabaseClient.storage.from("avatars").getPublicUrl(path);
   state.avatar=data.publicUrl;
-  localStorage.setItem("kureSocialCard",JSON.stringify(state));
   return data.publicUrl;
 }
 async function saveOwnerCloudData(){
@@ -332,13 +342,4 @@ async function initializeCloud(){
     }
   });
 }
-const localSaveOriginal=save;
-save=function(){
-  localSaveOriginal();
-  if(cloudUser&&!cloudLoading){
-    clearTimeout(cloudSaveTimer);
-    setCloudStatus("Changes pending…");
-    cloudSaveTimer=setTimeout(()=>saveOwnerCloudData(),850);
-  }
-};
 initializeCloud();
