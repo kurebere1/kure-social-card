@@ -129,8 +129,14 @@ function addCloudAuthUI(){
     if(!cloudUser){openCloudLogin();return;}
     const next=!cloudIsPublished;
     if(next&&!confirm("Publish this profile so anyone with its public link can view it?"))return;
+    const previous=cloudIsPublished;
     cloudIsPublished=next;
-    await saveOwnerCloudData();
+    const saved=await saveOwnerCloudData();
+    if(!saved){
+      cloudIsPublished=previous;
+      updateCloudAuthUI();
+      return;
+    }
     updateCloudAuthUI();
     toast(cloudIsPublished?"Card published":"Card unpublished");
   });
@@ -191,7 +197,7 @@ function mapProfileToState(profile, links, appearance){
       id:item.id||index+1,
       platform:item.platform||"Other",
       url:item.url||"",
-      enabled:item.is_enabled!==false
+      enabled:item.enabled!==false
     }));
   }
   if(appearance){
@@ -210,8 +216,8 @@ async function loadOwnerCloudData(){
   const id=cloudUser.id;
   const [profileRes,linksRes,appearanceRes]=await Promise.all([
     supabaseClient.from("profiles").select("*").eq("id",id).maybeSingle(),
-    supabaseClient.from("social_links").select("*").eq("user_id",id).order("sort_order",{ascending:true}),
-    supabaseClient.from("appearance_settings").select("*").eq("user_id",id).maybeSingle()
+    supabaseClient.from("social_links").select("*").eq("profile_id",id).order("sort_order",{ascending:true}),
+    supabaseClient.from("appearance_settings").select("*").eq("profile_id",id).maybeSingle()
   ]);
   cloudLoading=false;
   const firstError=profileRes.error||linksRes.error||appearanceRes.error;
@@ -226,7 +232,7 @@ async function loadOwnerCloudData(){
   setCloudStatus("Cloud connected","connected");
 }
 async function saveOwnerCloudData(){
-  if(!supabaseClient||!cloudUser||cloudLoading)return;
+  if(!supabaseClient||!cloudUser||cloudLoading)return false;
   const id=cloudUser.id;
   setCloudStatus("Saving to cloud…");
   const profile={
@@ -239,29 +245,30 @@ async function saveOwnerCloudData(){
     is_published:cloudIsPublished
   };
   const profileResult=await supabaseClient.from("profiles").upsert(profile,{onConflict:"id"});
-  if(profileResult.error){setCloudStatus("Cloud save failed");toast("Profile save failed: "+profileResult.error.message);return;}
+  if(profileResult.error){setCloudStatus("Cloud save failed");toast("Profile save failed: "+profileResult.error.message);return false;}
 
-  const deleteResult=await supabaseClient.from("social_links").delete().eq("user_id",id);
-  if(deleteResult.error){setCloudStatus("Cloud save failed");toast("Social links could not be updated: "+deleteResult.error.message);return;}
+  const deleteResult=await supabaseClient.from("social_links").delete().eq("profile_id",id);
+  if(deleteResult.error){setCloudStatus("Cloud save failed");toast("Social links could not be updated: "+deleteResult.error.message);return false;}
   const rows=state.links.map((link,index)=>({
-    user_id:id,platform:link.platform,url:link.url||"",sort_order:index,is_enabled:!!link.enabled
+    profile_id:id,platform:link.platform,url:link.url||"",sort_order:index,enabled:!!link.enabled
   }));
   if(rows.length){
     const linksResult=await supabaseClient.from("social_links").insert(rows);
-    if(linksResult.error){setCloudStatus("Cloud save failed");toast("Social links save failed: "+linksResult.error.message);return;}
+    if(linksResult.error){setCloudStatus("Cloud save failed");toast("Social links save failed: "+linksResult.error.message);return false;}
   }
   const appearance={
-    user_id:id,
+    profile_id:id,
     background_color:state.background,
     accent_color:state.accent,
-    card_layout:state.layout,
+    layout:state.layout,
     button_style:state.buttonStyle,
     show_location:!!state.showLocation,
     show_website:!!state.showWebsite
   };
-  const appearanceResult=await supabaseClient.from("appearance_settings").upsert(appearance,{onConflict:"user_id"});
-  if(appearanceResult.error){setCloudStatus("Cloud save failed");toast("Appearance save failed: "+appearanceResult.error.message);return;}
+  const appearanceResult=await supabaseClient.from("appearance_settings").upsert(appearance,{onConflict:"profile_id"});
+  if(appearanceResult.error){setCloudStatus("Cloud save failed");toast("Appearance save failed: "+appearanceResult.error.message);return false;}
   setCloudStatus("Saved to cloud","connected");
+  return true;
 }
 async function loadPublicCloudCard(){
   if(!supabaseClient)return;
@@ -278,11 +285,12 @@ async function loadPublicCloudCard(){
   }
   const profile=profileResult.data;
   const [linksResult,appearanceResult]=await Promise.all([
-    supabaseClient.from("social_links").select("*").eq("user_id",profile.id).order("sort_order",{ascending:true}),
-    supabaseClient.from("appearance_settings").select("*").eq("user_id",profile.id).maybeSingle()
+    supabaseClient.from("social_links").select("*").eq("profile_id",profile.id).order("sort_order",{ascending:true}),
+    supabaseClient.from("appearance_settings").select("*").eq("profile_id",profile.id).maybeSingle()
   ]);
   if(linksResult.error||appearanceResult.error){
-    toast("Public card data could not be loaded. Check database read policies.");
+    const dataError=linksResult.error||appearanceResult.error;
+    toast("Public card data could not be loaded: "+dataError.message);
     return;
   }
   mapProfileToState(profile,linksResult.data,appearanceResult.data);
