@@ -296,36 +296,52 @@ async function saveOwnerCloudData(){
   setCloudStatus("Saved to cloud","connected");
   return true;
 }
+function setPublicLoading(message,done=false){
+  const overlay=$("publicLoadingOverlay");
+  if(!overlay)return;
+  const status=$("publicLoadingStatus");
+  if(status)status.textContent=message;
+  overlay.classList.toggle("is-done",done);
+  overlay.setAttribute("aria-busy",done?"false":"true");
+}
 async function loadPublicCloudCard(){
-  if(!supabaseClient)return;
-  const params=new URLSearchParams(location.search);
-  const requestedUsername=params.get("username")||"kurebere";
-  setCloudStatus("Loading public card…");
-  let profileResult=await supabaseClient.from("profiles").select("*").eq("username",requestedUsername).eq("is_published",true).maybeSingle();
-  if(!profileResult.data && !profileResult.error){
-    profileResult=await supabaseClient.from("profiles").select("*").eq("is_published",true).limit(1).maybeSingle();
+  setPublicLoading("Connecting to your profile…");
+  if(!supabaseClient){setPublicLoading("Unable to connect. Please refresh to try again.");return;}
+  try{
+    const params=new URLSearchParams(location.search);
+    const requestedUsername=params.get("username")||"kurebere";
+    setPublicLoading("Retrieving profile information…");
+    setCloudStatus("Loading public card…");
+    let profileResult=await supabaseClient.from("profiles").select("*").eq("username",requestedUsername).eq("is_published",true).maybeSingle();
+    if(!profileResult.data&&!profileResult.error){
+      profileResult=await supabaseClient.from("profiles").select("*").eq("is_published",true).limit(1).maybeSingle();
+    }
+    if(profileResult.error||!profileResult.data){
+      setPublicLoading(profileResult.error?"We couldn't load this profile. Please refresh and try again.":"This profile is not available.");
+      return;
+    }
+    const profile=profileResult.data;
+    setPublicLoading("Loading social links and appearance…");
+    const [linksResult,appearanceResult]=await Promise.all([
+      supabaseClient.from("social_links").select("*").eq("profile_id",profile.id).order("sort_order",{ascending:true}),
+      supabaseClient.from("appearance_settings").select("*").eq("profile_id",profile.id).maybeSingle()
+    ]);
+    if(linksResult.error||appearanceResult.error){
+      setPublicLoading("Some profile information couldn't be loaded. Please refresh to try again.");
+      return;
+    }
+    mapProfileToState(profile,linksResult.data,appearanceResult.data);
+    syncInputs();
+    setCloudStatus("Public profile","connected");
+    setPublicLoading("Your profile is ready.",true);
+  }catch(error){
+    console.error("Public card loading failed:",error);
+    setPublicLoading("Something went wrong while loading this profile. Please refresh to try again.");
   }
-  if(profileResult.error||!profileResult.data){
-    toast(profileResult.error?"Could not load public card: "+profileResult.error.message:"No published profile was found.");
-    return;
-  }
-  const profile=profileResult.data;
-  const [linksResult,appearanceResult]=await Promise.all([
-    supabaseClient.from("social_links").select("*").eq("profile_id",profile.id).order("sort_order",{ascending:true}),
-    supabaseClient.from("appearance_settings").select("*").eq("profile_id",profile.id).maybeSingle()
-  ]);
-  if(linksResult.error||appearanceResult.error){
-    const dataError=linksResult.error||appearanceResult.error;
-    toast("Public card data could not be loaded: "+dataError.message);
-    return;
-  }
-  mapProfileToState(profile,linksResult.data,appearanceResult.data);
-  syncInputs();
-  setCloudStatus("Public profile","connected");
 }
 async function initializeCloud(){
   addCloudAuthUI();
-  if(!supabaseClient){setCloudStatus("Supabase unavailable");return;}
+  if(!supabaseClient){setCloudStatus("Supabase unavailable");if(new URLSearchParams(location.search).get("card")==="public")setPublicLoading("Unable to connect. Please refresh to try again.");return;}
   const publicModeActive=new URLSearchParams(location.search).get("card")==="public";
   if(publicModeActive){await loadPublicCloudCard();return;}
   const {data,error}=await supabaseClient.auth.getSession();
