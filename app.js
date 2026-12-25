@@ -85,7 +85,7 @@ document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=
 ["backgroundInput","accentInput"].forEach(id=>$(id).addEventListener("input",e=>{const key=id==="backgroundInput"?"background":"accent";state[key]=e.target.value;$(key+"Value").textContent=e.target.value.toUpperCase();save()}));
 $("layoutInput").addEventListener("change",e=>{state.layout=e.target.value;save()});$("buttonStyleInput").addEventListener("change",e=>{state.buttonStyle=e.target.value;save()});
 $("showLocationInput").addEventListener("change",e=>{state.showLocation=e.target.checked;save()});$("showWebsiteInput").addEventListener("change",e=>{state.showWebsite=e.target.checked;save()});
-$("avatarInput").addEventListener("change",e=>{const file=e.target.files[0];if(!file)return;if(file.size>1200000){toast("Please choose an image under 1.2 MB.");return}const reader=new FileReader();reader.onload=()=>{state.avatar=reader.result;save()};reader.readAsDataURL(file)});
+$("avatarInput").addEventListener("change",e=>{const file=e.target.files[0];if(!file)return;if(file.size>1200000){toast("Please choose an image under 1.2 MB.");return}if(!file.type.startsWith("image/")){toast("Please choose a valid image file.");return}const reader=new FileReader();reader.onload=()=>{state.avatar=reader.result;save();toast(cloudUser?"Image selected; uploading to cloud…":"Image preview saved locally. Sign in to publish it.")};reader.readAsDataURL(file)});
 $("addLinkBtn").addEventListener("click",()=>{const platform=$("newPlatform").value;state.links.push({id:Date.now(),platform,url:"",enabled:true});save();renderLinks();toast(platform+" added")});
 $("copyBtn").addEventListener("click",async()=>{const url=location.href.split("?")[0]+"?card=public";try{await navigator.clipboard.writeText(url);toast("Preview link copied. Publish the site to share it publicly.")}catch(e){toast("Copy is unavailable in this browser.")}});
 $("viewPublicBtn").addEventListener("click",()=>{const url=location.href.split("?")[0]+"?card=public";window.open(url,"_blank")});
@@ -231,10 +231,25 @@ async function loadOwnerCloudData(){
   syncInputs();
   setCloudStatus("Cloud connected","connected");
 }
+async function uploadAvatarIfNeeded(userId){
+  if(!state.avatar||!state.avatar.startsWith("data:image/"))return state.avatar||null;
+  const response=await fetch(state.avatar);
+  const blob=await response.blob();
+  const extension=({ "image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif" })[blob.type]||"jpg";
+  const path=userId+"/avatar-"+Date.now()+"."+extension;
+  const {error}=await supabaseClient.storage.from("avatars").upload(path,blob,{contentType:blob.type,upsert:true});
+  if(error)throw new Error("Avatar upload failed: "+error.message+" (check the public 'avatars' storage bucket and its policies).");
+  const {data}=supabaseClient.storage.from("avatars").getPublicUrl(path);
+  state.avatar=data.publicUrl;
+  localStorage.setItem("kureSocialCard",JSON.stringify(state));
+  return data.publicUrl;
+}
 async function saveOwnerCloudData(){
   if(!supabaseClient||!cloudUser||cloudLoading)return false;
   const id=cloudUser.id;
   setCloudStatus("Saving to cloud…");
+  let avatarUrl=null;
+  try{avatarUrl=await uploadAvatarIfNeeded(id)}catch(error){setCloudStatus("Cloud save failed");toast(error.message);return false;}
   const profile={
     id,
     username:(state.name||"member").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)||"member",
@@ -242,6 +257,7 @@ async function saveOwnerCloudData(){
     bio:state.bio||"",
     location:state.location||"",
     website:state.website||"",
+    avatar_url:avatarUrl,
     is_published:cloudIsPublished
   };
   const profileResult=await supabaseClient.from("profiles").upsert(profile,{onConflict:"id"});
