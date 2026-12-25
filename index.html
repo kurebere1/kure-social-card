@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#110703">
+  <meta name="description" content="Kure Social Card — your digital identity, one link.">
+  <title>Kure Social Card</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Kure Social Card home">
+        <span class="brand-mark">K</span>
+        <span>KURE <b>SOCIAL CARD</b></span>
+      </a>
+      <div class="top-actions">
+        <span id="saveStatus" class="save-status"><i></i> Saved locally</span>
+        <button id="viewPublicBtn" class="button button-quiet" type="button">View card ↗</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-label">WORKSPACE</div>
+        <button class="nav-item active" data-panel="profile"><span>◉</span> Profile</button>
+        <button class="nav-item" data-panel="links"><span>↗</span> Social links</button>
+        <button class="nav-item" data-panel="appearance"><span>◐</span> Appearance</button>
+        <div class="sidebar-bottom">
+          <div class="owner-chip"><span class="owner-avatar">K</span><span><b>Owner workspace</b><small>Local preview build</small></span></div>
+        </div>
+      </aside>
+
+      <section class="editor">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">YOUR DIGITAL IDENTITY</p>
+            <h1 id="panelTitle">Profile</h1>
+            <p id="panelDescription" class="muted">Manage the information people see on your card.</p>
+          </div>
+          <button id="resetBtn" class="text-button" type="button">Reset demo</button>
+        </div>
+
+        <section class="panel active" id="panel-profile">
+          <div class="form-card">
+            <div class="section-heading"><div><h2>Profile details</h2><p>Introduce yourself in a few words.</p></div><span class="step-tag">01</span></div>
+            <div class="avatar-editor">
+              <div id="avatarPreview" class="avatar">K</div>
+              <div class="avatar-actions">
+                <b>Profile image</b>
+                <small class="muted">Use an image that represents you.</small>
+                <label class="button button-outline upload-button">Upload image<input id="avatarInput" type="file" accept="image/*" hidden></label>
+              </div>
+            </div>
+            <label class="field"><span>Display name</span><input id="nameInput" maxlength="50" placeholder="Your name"></label>
+            <label class="field"><span>Short bio</span><textarea id="bioInput" rows="3" maxlength="140" placeholder="A short introduction..."></textarea><small>Maximum 140 characters.</small></label>
+            <label class="field"><span>Location <em>Optional</em></span><input id="locationInput" maxlength="60" placeholder="City, Country"></label>
+            <label class="field"><span>Website <em>Optional</em></span><input id="websiteInput" type="url" placeholder="https://yourwebsite.com"></label>
+          </div>
+        </section>
+
+        <section class="panel" id="panel-links">
+          <div class="form-card">
+            <div class="section-heading"><div><h2>Your social links</h2><p>Add your profile URLs and choose what appears publicly.</p></div><span class="step-tag">02</span></div>
+            <div class="notice">Tip: paste the full profile URL, including https://. Use the arrows to change the order.</div>
+            <div id="linksEditor" class="links-editor"></div>
+            <div class="add-link-row">
+              <select id="newPlatform" aria-label="Choose platform">
+                <option value="Instagram">Instagram</option><option value="Facebook">Facebook</option>
+                <option value="LinkedIn">LinkedIn</option><option value="TikTok">TikTok</option>
+                <option value="YouTube">YouTube</option><option value="X">X</option>
+                <option value="WhatsApp">WhatsApp</option><option value="Telegram">Telegram</option>
+                <option value="Behance">Behance</option><option value="Dribbble">Dribbble</option>
+                <option value="Threads">Threads</option><option value="Website">Website</option>
+                <option value="Other">Other</option>
+              </select>
+              <button id="addLinkBtn" class="button button-primary" type="button">＋ Add link</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" id="panel-appearance">
+          <div class="form-card">
+            <div class="section-heading"><div><h2>Appearance</h2><p>Adjust the visual style of your public card.</p></div><span class="step-tag">03</span></div>
+            <div class="color-row">
+              <label class="color-field"><span>Background</span><div><input id="backgroundInput" type="color" value="#110703"><code id="backgroundValue">#110703</code></div></label>
+              <label class="color-field"><span>Accent</span><div><input id="accentInput" type="color" value="#FF7A14"><code id="accentValue">#FF7A14</code></div></label>
+            </div>
+            <label class="field"><span>Card layout</span><select id="layoutInput"><option value="centered">Centered — classic</option><option value="compact">Compact — minimal</option></select></label>
+            <label class="field"><span>Button style</span><select id="buttonStyleInput"><option value="filled">Filled surface</option><option value="outline">Outline</option><option value="accent">Accent fill</option></select></label>
+            <div class="toggle-row"><div><b>Show location</b><small class="muted">Display your location on the public card.</small></div><label class="switch"><input id="showLocationInput" type="checkbox"><span></span></label></div>
+            <div class="toggle-row"><div><b>Show website</b><small class="muted">Display your personal website.</small></div><label class="switch"><input id="showWebsiteInput" type="checkbox"><span></span></label></div>
+            <div class="font-note"><b>Font family: Neulis Sans</b><p>Place your licensed Neulis Sans font files in <code>assets/fonts/</code> and follow the instructions in README. A system sans-serif fallback is active until then.</p></div>
+          </div>
+        </section>
+      </section>
+
+      <aside class="preview-column">
+        <div class="preview-heading"><div><p class="eyebrow">LIVE PREVIEW</p><h2>Your public card</h2></div><span class="live-dot">LIVE</span></div>
+        <div class="device-frame">
+          <div id="publicCard" class="public-card">
+            <div class="card-menu">•••</div>
+            <div id="publicAvatar" class="public-avatar">K</div>
+            <h2 id="publicName">Kure Bere</h2>
+            <p id="publicBio" class="public-bio">Creative Technologist · Design, Technology & AI</p>
+            <p id="publicMeta" class="public-meta"></p>
+            <div id="publicLinks" class="public-links"></div>
+            <p class="card-footer">CONNECT WITH ME</p>
+          </div>
+        </div>
+        <div class="preview-actions">
+          <button id="copyBtn" class="button button-primary" type="button">Copy card link</button>
+          <button id="qrBtn" class="button button-outline" type="button">QR code</button>
+        </div>
+        <p class="preview-caption">Preview updates as you edit. This first build saves data in this browser only.</p>
+      </aside>
+    </main>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <dialog id="qrDialog" class="qr-dialog">
+      <button class="dialog-close" id="closeQrBtn" aria-label="Close">×</button>
+      <h2>Your card QR code</h2><p>QR generation will use your published URL after deployment.</p>
+      <div class="qr-placeholder">QR</div>
+      <small>Publish the project to create a shareable QR code.</small>
+    </dialog>
+    <footer class="footer">KURE SOCIAL CARD <span>•</span> PERSONAL DIGITAL IDENTITY</footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>
