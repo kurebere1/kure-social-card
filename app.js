@@ -93,3 +93,208 @@ $("qrBtn").addEventListener("click",()=>$("qrDialog").showModal());$("closeQrBtn
 $("resetBtn").addEventListener("click",()=>{if(confirm("Reset all local edits and restore the demo profile?")){state=structuredClone(defaults);save();syncInputs();toast("Demo profile restored")}});
 function publicMode(){if(new URLSearchParams(location.search).get("card")!=="public")return;document.querySelector(".sidebar").style.display="none";document.querySelector(".editor").style.display="none";document.querySelector(".preview-column").style.cssText="display:block;border:0;max-width:520px;margin:30px auto;background:transparent";document.querySelector(".preview-heading").style.display="none";document.querySelector(".device-frame").style.cssText="max-width:420px;border:0;padding:0;background:transparent;box-shadow:none";document.querySelector(".public-card").style.minHeight="80vh";document.querySelector(".preview-actions").style.display="none";document.querySelector(".preview-caption").style.display="none";document.querySelector(".topbar").style.display="none";document.querySelector(".footer").style.display="none";document.body.style.background=state.background}
 syncInputs();publicMode();
+
+/* Supabase cloud integration */
+const SUPABASE_URL = "https://ibnyghzbqsqutjcvdtmh.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_uiAXReEVDasZ4FMQ5NvprA_DGR5duMI";
+const supabaseClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+let cloudUser = null;
+let cloudSaveTimer = null;
+let cloudLoading = false;
+
+function setCloudStatus(message, mode=""){
+  const el = $("saveStatus");
+  if (!el) return;
+  el.innerHTML = '<i></i> ' + message;
+  el.dataset.mode = mode;
+}
+function addCloudAuthUI(){
+  const actions = document.querySelector(".top-actions");
+  if (!actions || $("cloudAuthBtn")) return;
+  const button = document.createElement("button");
+  button.id = "cloudAuthBtn";
+  button.className = "button button-outline";
+  button.type = "button";
+  button.textContent = "Sign in";
+  button.addEventListener("click", () => cloudUser ? cloudSignOut() : openCloudLogin());
+  actions.insertBefore(button, actions.firstChild);
+
+  const dialog = document.createElement("dialog");
+  dialog.id = "cloudLoginDialog";
+  dialog.className = "qr-dialog";
+  dialog.innerHTML = '<button class="dialog-close" id="cloudLoginClose" aria-label="Close">×</button><h2>Owner sign in</h2><p>Sign in to save your profile and social links to the cloud.</p><form id="cloudLoginForm"><label class="field"><span>Email address</span><input id="cloudEmail" type="email" required autocomplete="email" placeholder="you@example.com"></label><button class="button button-primary" type="submit">Send sign-in link</button></form><p id="cloudLoginMessage" aria-live="polite"></p>';
+  document.body.append(dialog);
+  $("cloudLoginClose").addEventListener("click",()=>dialog.close());
+  $("cloudLoginForm").addEventListener("submit",cloudSignIn);
+}
+function openCloudLogin(){
+  $("cloudLoginMessage").textContent="";
+  $("cloudLoginDialog").showModal();
+}
+async function cloudSignIn(event){
+  event.preventDefault();
+  if(!supabaseClient){$("cloudLoginMessage").textContent="Supabase could not initialize. Check the project URL and CDN connection.";return;}
+  const email=$("cloudEmail").value.trim();
+  const submit=$("cloudLoginForm").querySelector("button");
+  submit.disabled=true;submit.textContent="Sending…";
+  const {error}=await supabaseClient.auth.signInWithOtp({
+    email,
+    options:{emailRedirectTo:location.origin+location.pathname}
+  });
+  submit.disabled=false;submit.textContent="Send sign-in link";
+  $("cloudLoginMessage").textContent=error?error.message:"Sign-in link sent. Open the email on this device to finish signing in.";
+}
+async function cloudSignOut(){
+  if(!supabaseClient)return;
+  const {error}=await supabaseClient.auth.signOut();
+  if(error){toast("Could not sign out: "+error.message);return;}
+  cloudUser=null;
+  $("cloudAuthBtn").textContent="Sign in";
+  setCloudStatus("Saved locally");
+  toast("Signed out");
+}
+function updateCloudAuthUI(){
+  const button=$("cloudAuthBtn");
+  if(button)button.textContent=cloudUser?"Sign out":"Sign in";
+  setCloudStatus(cloudUser?"Cloud connected":"Sign in to enable cloud save",cloudUser?"connected":"local");
+}
+function mapProfileToState(profile, links, appearance){
+  if(profile){
+    state.name=profile.display_name??state.name;
+    state.bio=profile.bio??state.bio;
+    state.location=profile.location??"";
+    state.website=profile.website??"";
+    if(profile.avatar_url && /^https?:\/\//i.test(profile.avatar_url))state.avatar=profile.avatar_url;
+  }
+  if(Array.isArray(links)){
+    state.links=links.map((item,index)=>({
+      id:item.id||index+1,
+      platform:item.platform||"Other",
+      url:item.url||"",
+      enabled:item.is_enabled!==false
+    }));
+  }
+  if(appearance){
+    state.background=appearance.background_color||state.background;
+    state.accent=appearance.accent_color||state.accent;
+    state.layout=appearance.card_layout||state.layout;
+    state.buttonStyle=appearance.button_style||state.buttonStyle;
+    state.showLocation=appearance.show_location??state.showLocation;
+    state.showWebsite=appearance.show_website??state.showWebsite;
+  }
+}
+async function loadOwnerCloudData(){
+  if(!supabaseClient||!cloudUser)return;
+  cloudLoading=true;
+  setCloudStatus("Loading cloud profile…");
+  const id=cloudUser.id;
+  const [profileRes,linksRes,appearanceRes]=await Promise.all([
+    supabaseClient.from("profiles").select("*").eq("id",id).maybeSingle(),
+    supabaseClient.from("social_links").select("*").eq("user_id",id).order("sort_order",{ascending:true}),
+    supabaseClient.from("appearance_settings").select("*").eq("user_id",id).maybeSingle()
+  ]);
+  cloudLoading=false;
+  const firstError=profileRes.error||linksRes.error||appearanceRes.error;
+  if(firstError){
+    setCloudStatus("Cloud setup needs attention");
+    toast("Database read failed: "+firstError.message);
+    return;
+  }
+  mapProfileToState(profileRes.data,linksRes.data,appearanceRes.data);
+  localStorage.setItem("kureSocialCard",JSON.stringify(state));
+  syncInputs();
+  setCloudStatus("Cloud connected","connected");
+}
+async function saveOwnerCloudData(){
+  if(!supabaseClient||!cloudUser||cloudLoading)return;
+  const id=cloudUser.id;
+  setCloudStatus("Saving to cloud…");
+  const profile={
+    id,
+    username:(state.name||"member").toLowerCase().trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"").slice(0,40)||"member",
+    display_name:state.name||"",
+    bio:state.bio||"",
+    location:state.location||"",
+    website:state.website||"",
+    is_published:true
+  };
+  const profileResult=await supabaseClient.from("profiles").upsert(profile,{onConflict:"id"});
+  if(profileResult.error){setCloudStatus("Cloud save failed");toast("Profile save failed: "+profileResult.error.message);return;}
+
+  const deleteResult=await supabaseClient.from("social_links").delete().eq("user_id",id);
+  if(deleteResult.error){setCloudStatus("Cloud save failed");toast("Social links could not be updated: "+deleteResult.error.message);return;}
+  const rows=state.links.map((link,index)=>({
+    user_id:id,platform:link.platform,url:link.url||"",sort_order:index,is_enabled:!!link.enabled
+  }));
+  if(rows.length){
+    const linksResult=await supabaseClient.from("social_links").insert(rows);
+    if(linksResult.error){setCloudStatus("Cloud save failed");toast("Social links save failed: "+linksResult.error.message);return;}
+  }
+  const appearance={
+    user_id:id,
+    background_color:state.background,
+    accent_color:state.accent,
+    card_layout:state.layout,
+    button_style:state.buttonStyle,
+    show_location:!!state.showLocation,
+    show_website:!!state.showWebsite
+  };
+  const appearanceResult=await supabaseClient.from("appearance_settings").upsert(appearance,{onConflict:"user_id"});
+  if(appearanceResult.error){setCloudStatus("Cloud save failed");toast("Appearance save failed: "+appearanceResult.error.message);return;}
+  setCloudStatus("Saved to cloud","connected");
+}
+async function loadPublicCloudCard(){
+  if(!supabaseClient)return;
+  const params=new URLSearchParams(location.search);
+  const requestedUsername=params.get("username")||"kurebere";
+  setCloudStatus("Loading public card…");
+  let profileResult=await supabaseClient.from("profiles").select("*").eq("username",requestedUsername).eq("is_published",true).maybeSingle();
+  if(!profileResult.data && !profileResult.error){
+    profileResult=await supabaseClient.from("profiles").select("*").eq("is_published",true).limit(1).maybeSingle();
+  }
+  if(profileResult.error||!profileResult.data){
+    toast(profileResult.error?"Could not load public card: "+profileResult.error.message:"No published profile was found.");
+    return;
+  }
+  const profile=profileResult.data;
+  const [linksResult,appearanceResult]=await Promise.all([
+    supabaseClient.from("social_links").select("*").eq("user_id",profile.id).order("sort_order",{ascending:true}),
+    supabaseClient.from("appearance_settings").select("*").eq("user_id",profile.id).maybeSingle()
+  ]);
+  if(linksResult.error||appearanceResult.error){
+    toast("Public card data could not be loaded. Check database read policies.");
+    return;
+  }
+  mapProfileToState(profile,linksResult.data,appearanceResult.data);
+  syncInputs();
+  setCloudStatus("Public profile","connected");
+}
+async function initializeCloud(){
+  addCloudAuthUI();
+  if(!supabaseClient){setCloudStatus("Supabase unavailable");return;}
+  const publicModeActive=new URLSearchParams(location.search).get("card")==="public";
+  if(publicModeActive){await loadPublicCloudCard();return;}
+  const {data,error}=await supabaseClient.auth.getSession();
+  if(error){setCloudStatus("Authentication unavailable");toast(error.message);return;}
+  cloudUser=data.session?.user||null;
+  updateCloudAuthUI();
+  if(cloudUser)await loadOwnerCloudData();
+  supabaseClient.auth.onAuthStateChange((_event,session)=>{
+    cloudUser=session?.user||null;
+    updateCloudAuthUI();
+    if(cloudUser){
+      $("cloudLoginDialog")?.close();
+      setTimeout(()=>loadOwnerCloudData(),0);
+    }
+  });
+}
+const localSaveOriginal=save;
+save=function(){
+  localSaveOriginal();
+  if(cloudUser&&!cloudLoading){
+    clearTimeout(cloudSaveTimer);
+    setCloudStatus("Changes pending…");
+    cloudSaveTimer=setTimeout(()=>saveOwnerCloudData(),850);
+  }
+};
+initializeCloud();
