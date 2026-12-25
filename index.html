@@ -12,6 +12,16 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div id="publicLoadingOverlay" class="public-loading-overlay" role="status" aria-live="polite" aria-busy="true">
+    <div class="public-loader-brand"><span class="public-loader-mark">K</span><span>KURE <b>SOCIAL CARD</b></span></div>
+    <div class="public-loader-center">
+      <div class="public-loader-spinner" aria-hidden="true"></div>
+      <p class="public-loader-title">Preparing your card</p>
+      <p id="publicLoadingStatus" class="public-loader-status">Connecting to your profile…</p>
+      <div class="public-loader-track"><span></span></div>
+    </div>
+    <p class="public-loader-foot">A DIGITAL IDENTITY, ONE LINK.</p>
+  </div>
   <div id="app" class="app-shell">
     <header class="topbar">
       <a class="brand" href="#" aria-label="Kure Social Card home">
