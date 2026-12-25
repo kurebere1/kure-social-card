@@ -11,15 +11,22 @@ let state = load();
 let activePanel = "profile";
 const $ = id => document.getElementById(id);
 function load(){return structuredClone(defaults)}
+let hasUnsavedChanges=false;
+let cloudSaving=false;
+function updateSaveButton(){
+  const button=$("saveChangesBtn");
+  if(!button)return;
+  button.disabled=!cloudUser||!hasUnsavedChanges||cloudSaving;
+  button.textContent=cloudSaving?"Saving…":hasUnsavedChanges?"Save changes":"Changes saved";
+  button.classList.toggle("is-pending",hasUnsavedChanges&&!cloudSaving);
+}
 function save(){
   renderPreview();
-  if(cloudUser&&!cloudLoading){
-    clearTimeout(cloudSaveTimer);
-    setCloudStatus("Changes pending…");
-    cloudSaveTimer=setTimeout(()=>saveOwnerCloudData(),900);
-  }else if(!cloudUser){
-    setCloudStatus("Sign in to load and save your cloud profile","local");
-  }
+  if(cloudLoading)return;
+  hasUnsavedChanges=true;
+  updateSaveButton();
+  if(!cloudUser)setCloudStatus("Sign in to save your changes","local");
+  else setCloudStatus("Unsaved changes","pending");
 }
 function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2200)}
 function safeUrl(url){try{const u=new URL(url);return ["http:","https:"].includes(u.protocol)?u.href:""}catch(e){return ""}}
@@ -99,6 +106,7 @@ $("addLinkBtn").addEventListener("click",()=>{const platform=$("newPlatform").va
 $("copyBtn").addEventListener("click",async()=>{const url=location.href.split("?")[0]+"?card=public";try{await navigator.clipboard.writeText(url);toast("Preview link copied. Publish the site to share it publicly.")}catch(e){toast("Copy is unavailable in this browser.")}});
 $("viewPublicBtn").addEventListener("click",()=>{const url=location.href.split("?")[0]+"?card=public";window.open(url,"_blank")});
 $("qrBtn").addEventListener("click",()=>$("qrDialog").showModal());$("closeQrBtn").addEventListener("click",()=>$("qrDialog").close());
+$("saveChangesBtn").addEventListener("click",async()=>{if(!cloudUser){openCloudLogin();return}if(!hasUnsavedChanges||cloudSaving)return;await saveOwnerCloudData()});
 $("resetBtn").addEventListener("click",()=>{if(confirm("Reset your profile fields to defaults and save the changes to your cloud profile?")){state=structuredClone(defaults);save();syncInputs();toast("Profile reset")}});
 function publicMode(){if(new URLSearchParams(location.search).get("card")!=="public")return;document.querySelector(".sidebar").style.display="none";document.querySelector(".editor").style.display="none";document.querySelector(".preview-column").style.cssText="display:block;border:0;max-width:520px;margin:30px auto;background:transparent";document.querySelector(".preview-heading").style.display="none";document.querySelector(".device-frame").style.cssText="max-width:420px;border:0;padding:0;background:transparent;box-shadow:none";document.querySelector(".public-card").style.minHeight="80vh";document.querySelector(".preview-actions").style.display="none";document.querySelector(".preview-caption").style.display="none";document.querySelector(".topbar").style.display="none";document.querySelector(".footer").style.display="none";document.body.style.background=state.background}
 syncInputs();publicMode();
@@ -193,7 +201,7 @@ function updateCloudAuthUI(){
   if(button)button.textContent=cloudUser?"Sign out":"Sign in";
   const publishButton=$("publishCardBtn");
   if(publishButton){publishButton.hidden=!cloudUser;publishButton.textContent=cloudIsPublished?"Unpublish card":"Publish card";publishButton.className=cloudIsPublished?"button button-outline":"button button-primary";}
-  setCloudStatus(cloudUser?"Cloud connected":"Sign in to enable cloud save",cloudUser?"connected":"local");
+  setCloudStatus(cloudUser?(hasUnsavedChanges?"Unsaved changes":"Cloud connected"):"Sign in to save your changes",cloudUser?"connected":"local");\n  updateSaveButton();
 }
 function mapProfileToState(profile, links, appearance){
   if(profile){
@@ -295,6 +303,28 @@ async function saveOwnerCloudData(){
   if(appearanceResult.error){setCloudStatus("Cloud save failed");toast("Appearance save failed: "+appearanceResult.error.message);return false;}
   setCloudStatus("Saved to cloud","connected");
   return true;
+}
+async function saveOwnerCloudData(){
+  if(cloudSaving||!supabaseClient||!cloudUser||cloudLoading)return false;
+  cloudSaving=true;
+  updateSaveButton();
+  try{
+    const saved=await performCloudSave();
+    if(saved){
+      hasUnsavedChanges=false;
+      updateSaveButton();
+      setCloudStatus("Saved to cloud","connected");
+    }
+    return saved;
+  }catch(error){
+    console.error("Cloud save failed:",error);
+    setCloudStatus("Cloud save failed");
+    toast("Could not save changes. Please try again.");
+    return false;
+  }finally{
+    cloudSaving=false;
+    updateSaveButton();
+  }
 }
 function setPublicLoading(message,done=false){
   const overlay=$("publicLoadingOverlay");
