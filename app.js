@@ -200,7 +200,8 @@ function updateCloudAuthUI(){
   if(button)button.textContent=cloudUser?"Sign out":"Sign in";
   const publishButton=$("publishCardBtn");
   if(publishButton){publishButton.hidden=!cloudUser;publishButton.textContent=cloudIsPublished?"Unpublish card":"Publish card";publishButton.className=cloudIsPublished?"button button-outline":"button button-primary";}
-  setCloudStatus(cloudUser?(hasUnsavedChanges?"Unsaved changes":"Cloud connected"):"Sign in to save your changes",cloudUser?"connected":"local");\n  updateSaveButton();
+  setCloudStatus(cloudUser?(hasUnsavedChanges?"Unsaved changes":"Cloud connected"):"Sign in to save your changes",cloudUser?"connected":"local");
+  updateSaveButton();
 }
 function mapProfileToState(profile, links, appearance){
   if(profile){
@@ -247,6 +248,8 @@ async function loadOwnerCloudData(){
   }
   mapProfileToState(profileRes.data,linksRes.data,appearanceRes.data);
   syncInputs();
+  hasUnsavedChanges=false;
+  updateSaveButton();
   setCloudStatus("Cloud connected","connected");
 }
 async function uploadAvatarIfNeeded(userId){
@@ -380,7 +383,6 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_uiAXReEVDasZ4FMQ5NvprA_DGR5duMI
 const supabaseClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 let cloudUser = null;
 let cloudIsPublished = false;
-let cloudSaveTimer = null;
 let cloudLoading = false;
 
 function setCloudStatus(message, mode=""){
@@ -464,7 +466,8 @@ function updateCloudAuthUI(){
   if(button)button.textContent=cloudUser?"Sign out":"Sign in";
   const publishButton=$("publishCardBtn");
   if(publishButton){publishButton.hidden=!cloudUser;publishButton.textContent=cloudIsPublished?"Unpublish card":"Publish card";publishButton.className=cloudIsPublished?"button button-outline":"button button-primary";}
-  setCloudStatus(cloudUser?(hasUnsavedChanges?"Unsaved changes":"Cloud connected"):"Sign in to save your changes",cloudUser?"connected":"local");\n  updateSaveButton();
+  setCloudStatus(cloudUser?(hasUnsavedChanges?"Unsaved changes":"Cloud connected"):"Sign in to save your changes",cloudUser?"connected":"local");
+  updateSaveButton();
 }
 function mapProfileToState(profile, links, appearance){
   if(profile){
