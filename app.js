@@ -15,7 +15,23 @@ function save(){localStorage.setItem("kureSocialCard",JSON.stringify(state));$("
 function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2200)}
 function safeUrl(url){try{const u=new URL(url);return ["http:","https:"].includes(u.protocol)?u.href:""}catch(e){return ""}}
 function initials(name){return (name||"K").trim().split(/\s+/).slice(0,2).map(x=>x[0]).join("").toUpperCase()}
-function symbol(name){return ({Instagram:"◎",Facebook:"f",LinkedIn:"in",TikTok:"♪",YouTube:"▶",X:"𝕏",WhatsApp:"◔",Telegram:"➤",Behance:"Bē",Dribbble:"◉",Threads:"@",Website:"↗",Other:"＋"})[name]||"↗"}
+function iconClass(name){
+  const brands={
+    Instagram:"fa-brands fa-instagram",Facebook:"fa-brands fa-facebook-f",
+    LinkedIn:"fa-brands fa-linkedin-in",TikTok:"fa-brands fa-tiktok",
+    YouTube:"fa-brands fa-youtube",X:"fa-brands fa-x-twitter",
+    WhatsApp:"fa-brands fa-whatsapp",Telegram:"fa-brands fa-telegram",
+    Behance:"fa-brands fa-behance",Dribbble:"fa-brands fa-dribbble",
+    Threads:"fa-brands fa-threads"
+  };
+  return brands[name]||(name==="Website"?"fa-solid fa-arrow-up-right-from-square":"fa-solid fa-link");
+}
+function makeIcon(name){
+  const i=document.createElement("i");
+  i.className=iconClass(name);
+  i.setAttribute("aria-hidden","true");
+  return i;
+}
 function renderPreview(){
   $("publicName").textContent=state.name||"Your name";$("publicBio").textContent=state.bio||"";
   const meta=[];if(state.showLocation&&state.location)meta.push(state.location);if(state.showWebsite&&state.website)meta.push("Website ↗");
@@ -27,7 +43,7 @@ function renderPreview(){
   $("publicLinks").innerHTML="";
   state.links.filter(x=>x.enabled&&x.url.trim()).forEach(link=>{
     const a=document.createElement("a");a.className="public-link";a.href=safeUrl(link.url)||"#";a.target="_blank";a.rel="noopener noreferrer";
-    const sym=document.createElement("span");sym.className="link-symbol";sym.textContent=symbol(link.platform);
+    const sym=document.createElement("span");sym.className="link-symbol";sym.append(makeIcon(link.platform));
     const label=document.createElement("span");label.textContent=link.platform;
     const arrow=document.createElement("span");arrow.className="arrow";arrow.textContent="↗";
     a.append(sym,label,arrow);$("publicLinks").append(a);
@@ -43,7 +59,7 @@ function renderLinks(){
   const root=$("linksEditor");root.innerHTML="";
   state.links.forEach((link,index)=>{
     const row=document.createElement("div");row.className="link-row";
-    const mark=document.createElement("div");mark.className="platform-mark";mark.textContent=symbol(link.platform);
+    const mark=document.createElement("div");mark.className="platform-mark";mark.append(makeIcon(link.platform));
     const fields=document.createElement("div");fields.className="link-fields";
     const title=document.createElement("b");title.textContent=link.platform;
     const input=document.createElement("input");input.type="url";input.placeholder="https://...";input.value=link.url;input.setAttribute("aria-label",link.platform+" URL");
